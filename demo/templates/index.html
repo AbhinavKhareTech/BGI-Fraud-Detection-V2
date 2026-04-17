@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>BGI — Behavioral Graph Intelligence · Live</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Instrument+Serif&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:          #0b0d0f;
+    --panel:       #12151a;
+    --panel-edge:  #1d2128;
+    --ink:         #e6e8eb;
+    --muted:       #6e7681;
+    --dim:         #3c434d;
+    --accent:      #76e4a5;   /* approve green */
+    --warn:        #e8b059;   /* review amber  */
+    --bad:         #ff6a6a;   /* block red     */
+    --graph:       #8ab4ff;   /* graph arm blue */
+    --tab:         #c89cff;   /* tabular purple */
+    --ens:         #ffe066;   /* ensemble gold */
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    font-size: 13px;
+    line-height: 1.45;
+    overflow: hidden;
+  }
+  a { color: inherit; }
+
+  /* ---------------------------------------------------------------- grid */
+  .app {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    grid-template-columns: 1fr 1fr 1fr;
+    height: 100vh;
+    gap: 1px;
+    background: var(--panel-edge);
+  }
+  .app > * { background: var(--bg); }
+  header {
+    grid-column: 1 / -1;
+    padding: 18px 28px 14px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--panel-edge);
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 24px;
+  }
+  footer {
+    grid-column: 1 / -1;
+    padding: 10px 28px;
+    background: var(--panel);
+    border-top: 1px solid var(--panel-edge);
+    color: var(--muted);
+    font-size: 11px;
+    display: flex;
+    justify-content: space-between;
+    letter-spacing: 0.04em;
+  }
+
+  /* ---------------------------------------------------------- header */
+  .wordmark {
+    display: flex; align-items: baseline; gap: 14px;
+  }
+  .wordmark .mark {
+    font-family: "Instrument Serif", serif;
+    font-size: 28px; font-weight: 400; letter-spacing: 0.01em;
+    font-style: italic;
+  }
+  .wordmark .dot {
+    display:inline-block; width: 9px; height: 9px; border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 12px var(--accent);
+    animation: pulse 1.8s ease-in-out infinite;
+    margin-right: 4px; transform: translateY(-2px);
+  }
+  @keyframes pulse {
+    0%,100% { opacity: 0.35; transform: translateY(-2px) scale(0.85); }
+    50%     { opacity: 1.0;  transform: translateY(-2px) scale(1.0); }
+  }
+  .tag {
+    color: var(--muted);
+    font-size: 11px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+  .header-right { display: flex; gap: 30px; }
+  .kpi { text-align: right; }
+  .kpi .n {
+    font-family: "Instrument Serif", serif;
+    font-size: 22px; font-weight: 400;
+    line-height: 1;
+    display: block;
+  }
+  .kpi .l {
+    color: var(--muted);
+    font-size: 10px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    margin-top: 4px;
+    display: block;
+  }
+
+  /* ---------------------------------------------------------- panes */
+  .pane {
+    padding: 20px 24px 24px;
+    overflow-y: auto;
+    min-height: 0;
+  }
+  .pane-title {
+    font-size: 10px;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 0 0 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .pane-title::after {
+    content: "";
+    flex: 1;
+    margin-left: 12px;
+    height: 1px;
+    background: var(--dim);
+    opacity: 0.4;
+  }
+  .pane-title .side {
+    flex: 0 0 auto;
+    color: var(--muted);
+    letter-spacing: 0.18em;
+  }
+
+  /* -------------------------------------------- transaction stream (left) */
+  #stream {
+    font-size: 12px;
+  }
+  .tx {
+    padding: 12px 14px;
+    margin-bottom: 8px;
+    background: var(--panel);
+    border: 1px solid var(--panel-edge);
+    border-left: 3px solid var(--dim);
+    cursor: pointer;
+    transition: border-color 120ms, background 120ms;
+  }
+  .tx:hover { background: #171b22; }
+  .tx.selected { border-color: var(--accent); background: #131821; }
+  .tx.block    { border-left-color: var(--bad);    }
+  .tx.review   { border-left-color: var(--warn);   }
+  .tx.approve  { border-left-color: var(--accent); }
+  .tx-row1 {
+    display: flex; justify-content: space-between;
+    margin-bottom: 6px;
+    font-size: 11px; color: var(--muted);
+    letter-spacing: 0.06em;
+  }
+  .tx-id { color: var(--ink); }
+  .tx-dec {
+    padding: 1px 8px; border-radius: 2px;
+    font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase;
+  }
+  .tx-dec.block    { background: #401418; color: var(--bad);    }
+  .tx-dec.review   { background: #3a2e10; color: var(--warn);   }
+  .tx-dec.approve  { background: #0e2b1e; color: var(--accent); }
+  .tx-amt {
+    font-family: "Instrument Serif", serif;
+    font-size: 20px; font-weight: 400;
+    margin: 4px 0;
+  }
+  .tx-meta {
+    font-size: 11px; color: var(--muted);
+  }
+  .tx-scores {
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;
+    margin-top: 10px; font-size: 10px; letter-spacing: 0.04em;
+  }
+  .tx-scores div { text-align: center; padding: 5px 2px; background: #0f1319; border-radius: 2px;}
+  .tx-scores .lbl { color: var(--muted); font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; display: block; margin-bottom: 2px;}
+  .tx-scores .v { font-family: "Instrument Serif", serif; font-size: 16px; }
+  .tx-scores .tab .v   { color: var(--tab);   }
+  .tx-scores .graph .v { color: var(--graph); }
+  .tx-scores .ens .v   { color: var(--ens);   }
+
+  /* ---------------------------------------- scoring detail (center) */
+  .empty {
+    color: var(--muted); font-style: italic; padding: 12px 2px;
+  }
+  .headline {
+    font-family: "Instrument Serif", serif;
+    font-size: 24px; line-height: 1.2;
+    margin: 2px 0 14px;
+  }
+  .score-compare {
+    display: grid; grid-template-columns: 1fr 1fr 1fr;
+    gap: 12px;
+    margin: 14px 0 18px;
+  }
+  .score-box {
+    background: var(--panel);
+    border: 1px solid var(--panel-edge);
+    padding: 14px 16px;
+    position: relative;
+    overflow: hidden;
+  }
+  .score-box .name {
+    font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 8px;
+  }
+  .score-box .num {
+    font-family: "Instrument Serif", serif;
+    font-size: 40px; line-height: 1; font-weight: 400;
+  }
+  .score-box .bar {
+    margin-top: 10px;
+    height: 3px; background: var(--panel-edge);
+    position: relative; overflow: hidden;
+  }
+  .score-box .bar::after {
+    content: "";
+    position: absolute; left: 0; top: 0; bottom: 0;
+    width: var(--pct, 0%);
+    transition: width 380ms ease-out;
+  }
+  .score-box.tab   .num { color: var(--tab);   }
+  .score-box.tab   .bar::after { background: var(--tab);   }
+  .score-box.graph .num { color: var(--graph); }
+  .score-box.graph .bar::after { background: var(--graph); }
+  .score-box.ens   .num { color: var(--ens);   }
+  .score-box.ens   .bar::after { background: var(--ens);   }
+  .score-box .sub {
+    color: var(--muted); font-size: 10px; margin-top: 6px;
+    letter-spacing: 0.04em;
+  }
+
+  .narrative {
+    background: var(--panel);
+    border-left: 2px solid var(--ens);
+    padding: 14px 18px;
+    margin: 18px 0;
+    line-height: 1.6;
+    font-size: 12.5px;
+  }
+  .disagreement-note {
+    color: var(--muted);
+    font-style: italic;
+    padding: 12px 0 4px;
+    border-top: 1px dashed var(--dim);
+    margin-top: 12px;
+    font-size: 12px;
+    line-height: 1.55;
+  }
+  .disagreement-note::before {
+    content: "◇ "; color: var(--graph);
+    font-style: normal;
+  }
+
+  .kv { display: grid; grid-template-columns: 180px 1fr; gap: 4px 14px;
+        margin: 6px 0; font-size: 11.5px; }
+  .kv .k { color: var(--muted); }
+
+  /* ---------------------------------------- graph signals (right) */
+  .signal {
+    padding: 12px 14px;
+    background: var(--panel);
+    border: 1px solid var(--panel-edge);
+    border-left: 2px solid var(--graph);
+    margin-bottom: 8px;
+    font-size: 12px; line-height: 1.5;
+  }
+  .signal .label {
+    font-size: 10px; color: var(--graph);
+    letter-spacing: 0.18em; text-transform: uppercase;
+    margin-bottom: 4px; display:block;
+  }
+  .graph-feats {
+    margin-top: 18px;
+  }
+  .gf-row {
+    display: grid; grid-template-columns: 1fr auto; gap: 8px;
+    padding: 6px 10px; border-bottom: 1px solid var(--panel-edge);
+    font-size: 11.5px;
+  }
+  .gf-row .k { color: var(--muted); }
+  .gf-row .v { font-variant-numeric: tabular-nums; }
+
+  .contrib {
+    display: grid; grid-template-columns: 1fr auto; gap: 6px;
+    padding: 6px 10px;
+    font-size: 11.5px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--panel-edge);
+    font-variant-numeric: tabular-nums;
+  }
+  .contrib.pos { border-left: 2px solid var(--bad);   }
+  .contrib.neg { border-left: 2px solid var(--accent); }
+
+  .latency-bar {
+    display: grid; grid-template-columns: auto 1fr auto;
+    gap: 10px; align-items: center;
+    margin: 6px 0; font-size: 10.5px; color: var(--muted);
+  }
+  .latency-bar .track {
+    height: 3px; background: var(--panel-edge);
+    position: relative; overflow: hidden; border-radius: 1px;
+  }
+  .latency-bar .fill {
+    position: absolute; top: 0; bottom: 0; left: 0;
+    background: var(--muted);
+  }
+  .latency-bar.tab   .fill { background: var(--tab); }
+  .latency-bar.graph .fill { background: var(--graph); }
+  .latency-bar.ens   .fill { background: var(--ens); }
+
+  /* ---------------------------------------- footer */
+  .dot-live {
+    display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+    background: var(--accent); margin-right: 6px;
+    animation: pulse 1.6s ease-in-out infinite;
+    vertical-align: middle;
+  }
+
+  /* scrollbars */
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--dim); border-radius: 4px; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header>
+    <div class="wordmark">
+      <span class="mark"><span class="dot"></span>BGI</span>
+      <span class="tag">Behavioral Graph Intelligence · Live Demo</span>
+    </div>
+    <div class="header-right">
+      <div class="kpi">
+        <span class="n" id="kpi-auc">—</span>
+        <span class="l">Ensemble AUC-PR</span>
+      </div>
+      <div class="kpi">
+        <span class="n" id="kpi-lift">—</span>
+        <span class="l">Lift over XGB</span>
+      </div>
+      <div class="kpi">
+        <span class="n" id="kpi-latency">—</span>
+        <span class="l">p50 Latency</span>
+      </div>
+      <div class="kpi">
+        <span class="n" id="kpi-streamed">0</span>
+        <span class="l">Txns scored</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- LEFT: stream -->
+  <section class="pane">
+    <h2 class="pane-title">Live Transaction Stream <span class="side" id="stream-status">connecting…</span></h2>
+    <div id="stream"></div>
+  </section>
+
+  <!-- CENTER: scoring detail -->
+  <section class="pane" id="detail-pane">
+    <h2 class="pane-title">Scoring Breakdown <span class="side">selected transaction</span></h2>
+    <div id="detail">
+      <p class="empty">Waiting for first transaction…</p>
+    </div>
+  </section>
+
+  <!-- RIGHT: graph signals -->
+  <section class="pane">
+    <h2 class="pane-title">Graph Evidence <span class="side">why the graph arm fired</span></h2>
+    <div id="graph-panel">
+      <p class="empty">Select a transaction to see subgraph signals.</p>
+    </div>
+  </section>
+
+  <footer>
+    <div><span class="dot-live"></span>Hybrid architecture · XGBoost + DGL GraphSAGE + logistic stacker</div>
+    <div>Apache 2.0 · self-hosted · no vendor lock-in</div>
+  </footer>
+
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+
+  const state = {
+    items:        [],
+    selectedIdx:  null,
+    maxStream:    25,
+    latencies:    [],
+    counter:      0,
+  };
+
+  // --------- KPI header -----------------------------------------------------
+  async function loadKpis() {
+    try {
+      const res = await fetch("/api/metrics");
+      const m = await res.json();
+      if (m && m.ensemble) {
+        $("kpi-auc").textContent = m.ensemble.auc_pr.toFixed(3);
+        const lift = (m.ensemble.auc_pr - m.tabular_only.auc_pr) / m.tabular_only.auc_pr;
+        $("kpi-lift").textContent = (lift >= 0 ? "+" : "") + (lift * 100).toFixed(1) + "%";
+      }
+    } catch (_) { /* pre-training */ }
+  }
+
+  // --------- live stream ----------------------------------------------------
+  function connectStream() {
+    const es = new EventSource("/api/stream");
+    es.onopen    = () => { $("stream-status").textContent = "live"; };
+    es.onerror   = () => { $("stream-status").textContent = "reconnecting…"; };
+    es.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.error) {
+          $("stream-status").textContent = "no data";
+          return;
+        }
+        addTransaction(msg);
+      } catch (e) { console.error(e); }
+    };
+  }
+
+  function decisionClass(d) { return d; }
+
+  function addTransaction(msg) {
+    state.items.unshift(msg);
+    if (state.items.length > state.maxStream) state.items.pop();
+    state.counter += 1;
+    state.latencies.push(msg.result.total_latency_ms);
+    if (state.latencies.length > 200) state.latencies.shift();
+    $("kpi-streamed").textContent = state.counter;
+    const sorted = [...state.latencies].sort((a,b)=>a-b);
+    const p50 = sorted[Math.floor(sorted.length * 0.5)] || 0;
+    $("kpi-latency").textContent = p50.toFixed(1) + "ms";
+
+    render();
+
+    // Auto-select the most recent transaction the first time.
+    if (state.selectedIdx === null && state.items.length > 0) {
+      selectTransaction(0);
+    }
+  }
+
+  function render() {
+    const box = $("stream");
+    box.innerHTML = "";
+    state.items.forEach((msg, i) => {
+      const r = msg.result;
+      const t = msg.transaction;
+      const el = document.createElement("div");
+      el.className = "tx " + decisionClass(r.decision);
+      if (i === state.selectedIdx) el.classList.add("selected");
+      el.onclick = () => selectTransaction(i);
+      el.innerHTML = `
+        <div class="tx-row1">
+          <span class="tx-id">${t.transaction_id}</span>
+          <span class="tx-dec ${decisionClass(r.decision)}">${r.decision}</span>
+        </div>
+        <div class="tx-amt">$${Number(t.amount).toFixed(2)}</div>
+        <div class="tx-meta">${t.customer_id} → ${t.merchant_id}${t.device_id ? " · " + t.device_id : ""}</div>
+        <div class="tx-scores">
+          <div class="tab"><span class="lbl">XGB</span><span class="v">${r.tabular_score.toFixed(2)}</span></div>
+          <div class="graph"><span class="lbl">Graph</span><span class="v">${r.graph_score.toFixed(2)}</span></div>
+          <div class="ens"><span class="lbl">Ensemble</span><span class="v">${r.ensemble_score.toFixed(2)}</span></div>
+        </div>`;
+      box.appendChild(el);
+    });
+  }
+
+  function selectTransaction(i) {
+    state.selectedIdx = i;
+    render();
+    const msg = state.items[i];
+    if (!msg) return;
+    renderDetail(msg);
+    renderGraphPanel(msg);
+  }
+
+  // --------- detail pane ----------------------------------------------------
+  function renderDetail(msg) {
+    const t = msg.transaction;
+    const r = msg.result;
+    const e = msg.explanation;
+
+    const tabPct = Math.min(100, r.tabular_score * 100);
+    const graphPct = Math.min(100, r.graph_score * 100);
+    const ensPct = Math.min(100, r.ensemble_score * 100);
+
+    const lblTrueLabel = (msg.true_label === 1) ? "FRAUD (ground truth)" : "LEGIT (ground truth)";
+    const correctClass = (msg.true_label === 1 && r.decision !== "approve") ||
+                         (msg.true_label === 0 && r.decision === "approve")
+                         ? "accent" : "bad";
+
+    $("detail").innerHTML = `
+      <h1 class="headline">${e.headline}</h1>
+
+      <div class="score-compare">
+        <div class="score-box tab">
+          <div class="name">XGBoost · tabular</div>
+          <div class="num">${r.tabular_score.toFixed(2)}</div>
+          <div class="bar" style="--pct: ${tabPct}%"></div>
+          <div class="sub">${r.tabular_latency_ms.toFixed(1)} ms · per-row features</div>
+        </div>
+        <div class="score-box graph">
+          <div class="name">DGL · graph arm</div>
+          <div class="num">${r.graph_score.toFixed(2)}</div>
+          <div class="bar" style="--pct: ${graphPct}%"></div>
+          <div class="sub">${r.graph_latency_ms.toFixed(1)} ms · subgraph features</div>
+        </div>
+        <div class="score-box ens">
+          <div class="name">Ensemble · stacker</div>
+          <div class="num">${r.ensemble_score.toFixed(2)}</div>
+          <div class="bar" style="--pct: ${ensPct}%"></div>
+          <div class="sub">${r.ensemble_latency_ms.toFixed(1)} ms · logistic meta</div>
+        </div>
+      </div>
+
+      <div class="narrative">
+        ${escapeHtml(e.narrative)}
+        ${e.disagreement_note ? `<div class="disagreement-note">${escapeHtml(e.disagreement_note)}</div>` : ""}
+      </div>
+
+      <div class="kv">
+        <span class="k">Transaction</span>  <span>${t.transaction_id}</span>
+        <span class="k">Customer</span>     <span>${t.customer_id}</span>
+        <span class="k">Merchant</span>     <span>${t.merchant_id}</span>
+        ${t.device_id ? `<span class="k">Device</span><span>${t.device_id}</span>` : ""}
+        <span class="k">Amount</span>       <span>$${Number(t.amount).toFixed(2)}</span>
+        <span class="k">Timestamp</span>    <span>${t.timestamp}</span>
+        <span class="k">Ground truth</span> <span>${lblTrueLabel}</span>
+        <span class="k">Decision</span>     <span>${r.decision.toUpperCase()}</span>
+        <span class="k">Dominant arm</span> <span>${r.dominant_arm}</span>
+        <span class="k">Disagreement</span> <span>${r.disagreement.toFixed(3)}</span>
+      </div>
+
+      <h2 class="pane-title" style="margin-top: 20px;">Ensemble Contributions</h2>
+      ${renderContributions(r.contributions)}
+
+      <h2 class="pane-title" style="margin-top: 20px;">Inference Latencies</h2>
+      ${renderLatency("Tabular", r.tabular_latency_ms, "tab")}
+      ${renderLatency("Graph",   r.graph_latency_ms,   "graph")}
+      ${renderLatency("Ensemble",r.ensemble_latency_ms,"ens")}
+      ${renderLatency("Total",   r.total_latency_ms,   "")}
+    `;
+  }
+
+  function renderContributions(c) {
+    if (!c) return "";
+    const items = [
+      ["Tabular contribution (logit)", c.tabular_contribution],
+      ["Graph contribution (logit)",   c.graph_contribution],
+      ["Interaction contribution",     c.interaction_contribution],
+      ["Intercept",                    c.intercept],
+    ];
+    return items.map(([k, v]) => `
+      <div class="contrib ${v > 0 ? "pos" : "neg"}">
+        <span>${k}</span><span>${v >= 0 ? "+" : ""}${v.toFixed(3)}</span>
+      </div>
+    `).join("");
+  }
+
+  function renderLatency(label, ms, cls) {
+    const pct = Math.min(100, (ms / 50) * 100);
+    return `
+      <div class="latency-bar ${cls}">
+        <span>${label}</span>
+        <span class="track"><span class="fill" style="width:${pct}%"></span></span>
+        <span>${ms.toFixed(1)}ms</span>
+      </div>`;
+  }
+
+  // --------- graph panel ----------------------------------------------------
+  function renderGraphPanel(msg) {
+    const e = msg.explanation;
+    const r = msg.result;
+
+    let html = "";
+
+    if (e.graph_signals && e.graph_signals.length > 0) {
+      html += e.graph_signals.map(s => `
+        <div class="signal">
+          <span class="label">Graph signal</span>
+          ${escapeHtml(s)}
+        </div>
+      `).join("");
+    } else {
+      html += `<p class="empty">No elevated graph signals on this transaction.
+        The graph arm saw a normal neighborhood (in-degree, co-occurrence,
+        device sharing all within typical ranges).</p>`;
+    }
+
+    html += `<div class="graph-feats">
+      <h2 class="pane-title" style="margin-top: 20px;">Raw Graph Features</h2>`;
+    const feats = r.graph_features || {};
+    const entries = Object.entries(feats);
+    entries.forEach(([k, v]) => {
+      html += `<div class="gf-row"><span class="k">${k}</span><span class="v">${
+        Number(v).toFixed(2)
+      }</span></div>`;
+    });
+    html += `</div>`;
+
+    $("graph-panel").innerHTML = html;
+  }
+
+  // --------- util -----------------------------------------------------------
+  function escapeHtml(s) {
+    const d = document.createElement("div");
+    d.innerText = String(s ?? "");
+    return d.innerHTML;
+  }
+
+  // --------- boot -----------------------------------------------------------
+  loadKpis();
+  connectStream();
+})();
+</script>
+</body>
+</html>

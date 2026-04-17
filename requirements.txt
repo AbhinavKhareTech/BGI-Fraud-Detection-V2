@@ -1,0 +1,10 @@
+torch
+torch-geometric
+pandas
+scikit-learn
+numpy
+matplotlib
+networkx
+fastapi
+uvicorn[standard]
+jinja2

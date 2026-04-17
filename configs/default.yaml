@@ -1,0 +1,89 @@
+# BGI default configuration
+# ---------------------------------------------------------------------------
+# All training, evaluation, and serving code reads from this file.
+# Override any field at the CLI: `python scripts/train.py seed=7 train.epochs=30`
+
+seed: 42
+
+data:
+  # Path to the raw transaction CSV. The loader auto-detects the common
+  # graph-oriented merchant-fraud schema (see src/bgi/data/loader.py).
+  raw_path: data/raw/transactions.csv
+  # Where to write the train/val/test splits + graph artifacts.
+  processed_dir: data/processed
+  # Time-aware split to avoid leakage. Matches production reality.
+  val_fraction: 0.15
+  test_fraction: 0.15
+  # Cap rows for CI / quick demos. Use null for the full dataset.
+  max_rows: null
+
+features:
+  # Tabular velocity features are computed over these rolling windows.
+  velocity_windows_hours: [1, 24, 168]
+  # Entropy features count unique merchants/devices per customer per window.
+  entropy_window_hours: 168
+  # How many PCA components of the tabular features to pass into the graph
+  # model as node attributes.
+  node_feature_dim: 16
+
+graph:
+  # Nodes of type 'customer', 'merchant', 'device'. Edges of type 'transacts'
+  # (customer-merchant) and 'uses' (customer-device). Heterogeneous by default.
+  heterogeneous: true
+  # Sampler fanouts per hop during minibatch training.
+  fanouts: [15, 10]
+  num_layers: 2
+
+models:
+  xgboost:
+    n_estimators: 400
+    max_depth: 6
+    learning_rate: 0.05
+    subsample: 0.8
+    colsample_bytree: 0.8
+    scale_pos_weight: auto          # set from class ratio at fit time
+    tree_method: hist
+    eval_metric: aucpr
+    early_stopping_rounds: 30
+
+  graph:
+    hidden_dim: 64
+    out_dim: 32
+    num_heads: 4
+    dropout: 0.2
+    # Which architecture: 'sage' (GraphSAGE) or 'gat' (Graph Attention).
+    architecture: sage
+
+  ensemble:
+    # The meta-learner that stacks XGBoost and graph scores.
+    # Logistic regression is regulator-friendly (explainable, monotonic).
+    meta_learner: logistic_regression
+    C: 1.0
+
+train:
+  batch_size: 1024
+  epochs: 20
+  lr: 1e-3
+  weight_decay: 1e-5
+  device: auto                       # 'cpu', 'cuda', or 'auto'
+  num_workers: 0
+
+evaluation:
+  # FPR budgets to report recall at — standard for fraud systems.
+  fpr_budgets: [0.001, 0.005, 0.01, 0.05]
+  # Decision threshold used in the live demo UI.
+  demo_threshold: 0.5
+
+serving:
+  host: 0.0.0.0
+  port: 8000
+  # Emit a transaction every N milliseconds in the live demo stream.
+  demo_stream_interval_ms: 1500
+
+paths:
+  xgb_model: artifacts/xgb_model.json
+  graph_model: artifacts/graph_model.pt
+  ensemble_model: artifacts/ensemble.joblib
+  feature_pipeline: artifacts/feature_pipeline.joblib
+  graph_artifact: artifacts/graph.bin
+  metrics: artifacts/metrics.json
